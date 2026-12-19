@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HUB_ROOT = path.resolve(__dirname, '..')
+const CURL_BIN = process.platform === 'win32' ? 'curl.exe' : 'curl'
 
 function parseArgs(argv) {
   const opts = { repo: '', tag: 'latest', title: '', body: '', files: [], targetCommitish: 'master' }
@@ -41,16 +42,47 @@ function loadToken() {
   return ''
 }
 
-async function apiJson(url, init = {}) {
-  const res = await fetch(url, init)
-  const text = await res.text()
-  let data = null
-  try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    data = { raw: text }
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+async function curlRequest(args, { maxRetries = 3 } = {}) {
+  let lastErr = ''
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const res = spawnSync(
+      CURL_BIN,
+      ['-sS', '-w', '\nHTTP_STATUS:%{http_code}', '--http1.1', ...args],
+      { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 },
+    )
+    const out = (res.stdout || '').trim()
+    const match = out.match(/HTTP_STATUS:(\d+)$/)
+    const status = match ? Number(match[1]) : 0
+    const body = match ? out.slice(0, match.index).trim() : out
+
+    if (res.status === 0 && status > 0) {
+      let data = null
+      try {
+        data = body ? JSON.parse(body) : null
+      } catch {
+        data = { raw: body }
+      }
+      return { ok: status >= 200 && status < 300, status, data, raw: body }
+    }
+
+    lastErr = `attempt ${attempt}/${maxRetries} failed (exit=${res.status}, http=${status}): ${res.stderr || body}`
+    console.warn(`[Gitee] ${lastErr}`)
+    if (attempt < maxRetries) await sleep(3000)
   }
-  return { ok: res.ok, status: res.status, data }
+  throw new Error(lastErr)
+}
+
+async function apiJson(url, { method = 'GET', bodyObj = null } = {}) {
+  const args = ['--connect-timeout', '20', '--max-time', '60', '-X', method]
+  if (bodyObj !== null) {
+    args.push('-H', 'Content-Type: application/json', '-d', JSON.stringify(bodyObj))
+  }
+  args.push(url)
+  return curlRequest(args)
 }
 
 async function ensureRelease(owner, repo, tag, title, body, targetCommitish, token) {
@@ -62,13 +94,12 @@ async function ensureRelease(owner, repo, tag, title, body, targetCommitish, tok
       const patchUrl = `https://gitee.com/api/v5/repos/${owner}/${repo}/releases/${existing.data.id}`
       await apiJson(patchUrl, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        bodyObj: {
           access_token: token,
           tag_name: tag,
           name: title || existing.data.name || tag,
           body: body || existing.data.body || '自动发布的最新版本',
-        }),
+        },
       })
     }
     return existing.data
@@ -78,15 +109,14 @@ async function ensureRelease(owner, repo, tag, title, body, targetCommitish, tok
   const createUrl = `https://gitee.com/api/v5/repos/${owner}/${repo}/releases`
   const created = await apiJson(createUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    bodyObj: {
       access_token: token,
       tag_name: tag,
       name: title || `Release ${tag}`,
       body: body || '由自动发布脚本生成并上传',
       target_commitish: targetCommitish,
       prerelease: false,
-    }),
+    },
   })
   if (!created.ok || !created.data?.id) {
     throw new Error(`创建 Gitee Release 失败 (${created.status}): ${JSON.stringify(created.data)}`)
@@ -102,10 +132,10 @@ async function listAttachments(owner, repo, releaseId, token) {
 
 async function deleteAttachment(owner, repo, releaseId, attachId, token) {
   const url = `https://gitee.com/api/v5/repos/${owner}/${repo}/releases/${releaseId}/attach_files/${attachId}?access_token=${encodeURIComponent(token)}`
-  await fetch(url, { method: 'DELETE' })
+  await apiJson(url, { method: 'DELETE' })
 }
 
-async function uploadAttachment(owner, repo, releaseId, filePath, token) {
+async function uploadAttachment(owner, repo, releaseId, filePath, token, existingFiles) {
   const absPath = path.resolve(filePath)
   if (!fs.existsSync(absPath)) {
     throw new Error(`待上传文件不存在: ${absPath}`)
@@ -114,9 +144,7 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token) {
   const stat = fs.statSync(absPath)
   const sizeMB = (stat.size / 1024 / 1024).toFixed(2)
 
-  // Delete existing attachment with the same filename first
-  const existing = await listAttachments(owner, repo, releaseId, token)
-  for (const item of existing) {
+  for (const item of existingFiles) {
     if (item.name === fileName && item.id) {
       console.log(`[Gitee] Replacing old attachment: ${fileName} (id=${item.id})`)
       await deleteAttachment(owner, repo, releaseId, item.id, token)
@@ -125,48 +153,26 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token) {
 
   console.log(`[Gitee] Uploading ${fileName} (${sizeMB} MB) -> ${owner}/${repo} ...`)
   const url = `https://gitee.com/api/v5/repos/${owner}/${repo}/releases/${releaseId}/attach_files`
-  const curlBin = process.platform === 'win32' ? 'curl.exe' : 'curl'
-
-  let lastErr = ''
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const res = spawnSync(
-      curlBin,
-      [
-        '-sS',
-        '-w',
-        '\nHTTP_STATUS:%{http_code}',
-        '--http1.1',
-        '--connect-timeout',
-        '30',
-        '--max-time',
-        '600',
-        '-X',
-        'POST',
-        '-F',
-        `access_token=${token}`,
-        '-F',
-        `file=@${absPath};filename=${fileName}`,
-        url,
-      ],
-      { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
-    )
-
-    const out = (res.stdout || '').trim()
-    const match = out.match(/HTTP_STATUS:(\d+)$/)
-    const status = match ? Number(match[1]) : 0
-    const body = match ? out.slice(0, match.index).trim() : out
-
-    if (res.status === 0 && status >= 200 && status < 300) {
-      console.log(`[Gitee] Uploaded OK: ${fileName}`)
-      return
-    }
-    lastErr = `attempt ${attempt}/3 failed (exit=${res.status}, http=${status}): ${res.stderr || body}`
-    console.warn(`[Gitee] ${lastErr}`)
-    if (attempt < 3) {
-      await new Promise((r) => setTimeout(r, 5000))
-    }
+  const res = await curlRequest(
+    [
+      '--connect-timeout',
+      '30',
+      '--max-time',
+      '600',
+      '-X',
+      'POST',
+      '-F',
+      `access_token=${token}`,
+      '-F',
+      `file=@${absPath};filename=${fileName}`,
+      url,
+    ],
+    { maxRetries: 3 },
+  )
+  if (!res.ok) {
+    throw new Error(`上传 ${fileName} 失败 (${res.status}): ${JSON.stringify(res.data)}`)
   }
-  throw new Error(`上传 ${fileName} 失败: ${lastErr}`)
+  console.log(`[Gitee] Uploaded OK: ${fileName}`)
 }
 
 async function main() {
@@ -186,9 +192,10 @@ async function main() {
 
   const [owner, repo] = opts.repo.split('/')
   const release = await ensureRelease(owner, repo, opts.tag, opts.title, opts.body, opts.targetCommitish, token)
+  const existingFiles = await listAttachments(owner, repo, release.id, token)
 
   for (const file of opts.files) {
-    await uploadAttachment(owner, repo, release.id, file, token)
+    await uploadAttachment(owner, repo, release.id, file, token, existingFiles)
   }
   console.log(`\n[SUCCESS] 所有更新文件已成功上传到 https://gitee.com/${owner}/${repo}/releases/tag/${opts.tag}`)
 }
