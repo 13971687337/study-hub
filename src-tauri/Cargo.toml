@@ -1,0 +1,24 @@
+[package]
+name = "study-hub"
+version = "1.0.0"
+description = "小小学习乐园 · 多学科动态课程桌面学习平台"
+authors = ["Wuhan Study Hub"]
+edition = "2021"
+
+[lib]
+name = "study_hub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"
+mime_guess = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+open = "5"

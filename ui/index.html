@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>小小学习乐园 · 武汉初中全科互动学习平台</title>
+    <style>
+      :root {
+        --bg: #f1f8fa;
+        --surface: #ffffff;
+        --surface-soft: #f8fafc;
+        --ink: #0f172a;
+        --ink-secondary: #475569;
+        --muted: #64748b;
+        --border: #dbeafe;
+        --border-soft: #e2e8f0;
+        --primary: #0d9488;
+        --sky: #0284c7;
+        --mint-soft: #ecfdf5;
+        --mint-border: #6ee7b7;
+        --radius-lg: 22px;
+        --radius-md: 16px;
+        --radius-pill: 999px;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        background:
+          radial-gradient(circle at 8% 8%, rgba(186, 230, 253, 0.55) 0%, transparent 38%),
+          radial-gradient(circle at 92% 88%, rgba(167, 243, 208, 0.45) 0%, transparent 42%),
+          var(--bg);
+        color: var(--ink);
+      }
+
+      /* ==================== LAUNCHER VIEW (100% Unified with Physics UI DNA) ==================== */
+      #launcher-view {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Frosted White Navbar matching Physics Navbar.vue */
+      .hub-header {
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid #e2e8f0;
+        padding: 12px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand-logo {
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #0d9488, #0284c7);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(2, 132, 199, 0.24);
+        flex-shrink: 0;
+      }
+      .brand h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 900;
+        color: var(--ink);
+        letter-spacing: -0.01em;
+      }
+      .brand span {
+        display: block;
+        font-size: 0.76rem;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+      }
+      .pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 15px;
+        border-radius: var(--radius-pill);
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.84rem;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      }
+      .pill-btn:hover {
+        transform: translateY(-1px);
+        border-color: #38bdf8;
+        color: #0369a1;
+        background: #f0f9ff;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.12);
+      }
+      .pill-btn.mint {
+        border-color: var(--mint-border);
+        background: var(--mint-soft);
+        color: #065f46;
+      }
+      .pill-btn.mint:hover {
+        background: #d1fae5;
+        border-color: #34d399;
+      }
+      .pill-btn.primary {
+        border: none;
+        background: linear-gradient(135deg, #0d9488, #0284c7);
+        color: #ffffff;
+        box-shadow: 0 6px 16px rgba(2, 132, 199, 0.24);
+      }
+      .pill-btn.primary:hover {
+        color: #ffffff;
+        box-shadow: 0 8px 20px rgba(2, 132, 199, 0.34);
+      }
+      .pill-btn.amber {
+        border: 1.5px solid #fcd34d;
+        background: #fffbeb;
+        color: #b45309;
+      }
+      .pill-btn.amber:hover {
+        background: #fef3c7;
+        border-color: #f59e0b;
+      }
+      .charity-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 7px 13px;
+        border-radius: var(--radius-pill);
+        background: #fff1f2;
+        color: #e11d48;
+        font-size: 0.8rem;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+
+      /* Main Centered Container matching Physics ChapterView */
+      .hub-main {
+        max-width: 1120px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 22px 24px 44px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      /* Signature Gradient Hero Banner (Exact match to Physics Chapter Banner!) */
+      .hero-banner {
+        border-radius: var(--radius-lg);
+        background: linear-gradient(125deg, #0f766e 0%, #0d9488 45%, #0284c7 100%);
+        color: #ffffff;
+        padding: 22px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        box-shadow: 0 14px 32px rgba(2, 132, 199, 0.22);
+      }
+      .hero-banner-left {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .hero-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      .hero-title-row h2 {
+        margin: 0;
+        font-size: 1.58rem;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+      .hero-chip {
+        padding: 3px 11px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 255, 255, 0.2);
+        font-size: 0.76rem;
+        font-weight: 700;
+      }
+      .hero-chip.gold {
+        background: rgba(15, 23, 42, 0.32);
+        color: #fde68a;
+      }
+      .hero-banner-left p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      .hero-glass-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 18px;
+        border-radius: var(--radius-pill);
+        border: 1.5px solid rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.2);
+        backdrop-filter: blur(8px);
+        color: #ffffff;
+        font-size: 0.88rem;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.15s ease, transform 0.15s ease;
+      }
+      .hero-glass-btn:hover {
+        background: rgba(255, 255, 255, 0.34);
+        transform: translateY(-1px);
+      }
+
+      /* Soft Glassy Main Deck Container (Matches Physics .micro-lesson-deck!) */
+      .hub-deck {
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+        border: 1.5px solid #e2e8f0;
+        border-radius: var(--radius-lg);
+        padding: 20px 24px 26px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.05);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      /* Warm Teacher Welcome Bubble (Exact match to .teacher-bubble-bar!) */
+      .teacher-bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 16px;
+        border-radius: var(--radius-md);
+        background: linear-gradient(135deg, #f0fdfa 0%, #eff6ff 100%);
+        border: 1px solid #bae6fd;
+      }
+      .teacher-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #0d9488, #0284c7);
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        flex-shrink: 0;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.22);
+      }
+      .teacher-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .teacher-text span {
+        display: block;
+        font-size: 0.76rem;
+        font-weight: 800;
+        color: #0f766e;
+        margin-bottom: 2px;
+      }
+      .teacher-text p {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #0c4a6e;
+      }
+
+      /* Course Cards Grid matching Physics HomeView cards */
+      .course-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        gap: 18px;
+      }
+      .course-card {
+        background: #ffffff;
+        border-radius: 20px;
+        border: 1.5px solid #e2e8f0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      }
+      .course-card:hover {
+        transform: translateY(-4px);
+        border-color: #7dd3fc;
+        box-shadow: 0 16px 34px rgba(2, 132, 199, 0.14);
+      }
+      .course-banner {
+        padding: 18px 20px;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .course-banner-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .course-icon-box {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        background: rgba(255, 255, 255, 0.22);
+        backdrop-filter: blur(6px);
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        flex-shrink: 0;
+      }
+      .course-banner h3 {
+        margin: 0;
+        font-size: 1.12rem;
+        font-weight: 900;
+      }
+      .course-banner-sub {
+        font-size: 0.76rem;
+        color: rgba(255, 255, 255, 0.9);
+        font-weight: 600;
+      }
+      .ver-pill {
+        padding: 3px 9px;
+        border-radius: var(--radius-pill);
+        background: rgba(15, 23, 42, 0.24);
+        color: #fde68a;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.72rem;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+
+      .course-body {
+        padding: 16px 20px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        flex: 1;
+      }
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pill {
+        padding: 3px 10px;
+        border-radius: var(--radius-pill);
+        font-size: 0.73rem;
+        font-weight: 800;
+        background: #e0f2fe;
+        color: #0369a1;
+      }
+      .pill.green { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+      .pill.purple { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+
+      .course-desc {
+        margin: 0;
+        font-size: 0.89rem;
+        color: var(--ink-secondary);
+        line-height: 1.62;
+        flex: 1;
+      }
+      .course-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 12px;
+        border-top: 1px dashed #e2e8f0;
+      }
+      .source-note {
+        font-size: 0.78rem;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      /* Add New Subject Card */
+      .add-card {
+        border: 2px dashed #99f6e4;
+        background: linear-gradient(135deg, #f0fdfa 0%, #f8fafc 100%);
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 30px 22px;
+        cursor: pointer;
+        gap: 10px;
+      }
+      .add-card:hover {
+        border-color: #0d9488;
+        background: linear-gradient(135deg, #ccfbf1 0%, #f0f9ff 100%);
+      }
+
+      .hub-footer {
+        text-align: center;
+        padding: 0 24px 20px;
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      /* ==================== ACTIVE COURSE VIEWPORT (Seamless Soft Topbar!) ==================== */
+      #course-view {
+        display: none;
+        height: 100vh;
+        flex-direction: column;
+        background: var(--bg);
+      }
+      .course-topbar {
+        height: 48px;
+        background: rgba(255, 255, 255, 0.96);
+        border-bottom: 1px solid #dbeafe;
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .topbar-left, .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .topbar-title {
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: #0c4a6e;
+      }
+      .topbar-mode {
+        padding: 2px 9px;
+        border-radius: var(--radius-pill);
+        background: #ecfdf5;
+        color: #065f46;
+        font-size: 0.74rem;
+        font-weight: 700;
+      }
+      #course-frame {
+        flex: 1;
+        width: 100%;
+        border: none;
+        background: var(--bg);
+      }
+
+      /* ==================== GITEE UPDATER MODAL ==================== */
+      .modal-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.42);
+        backdrop-filter: blur(5px);
+        z-index: 50;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .modal-backdrop.open { display: flex; }
+      .modal-card {
+        background: #ffffff;
+        border: 1.5px solid #bae6fd;
+        border-radius: 22px;
+        width: 100%;
+        max-width: 620px;
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 24px 26px;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+      }
+      .modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .modal-head h3 { margin: 0; font-size: 1.12rem; color: #0c4a6e; }
+      .input-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .input-row input {
+        flex: 1;
+        padding: 9px 14px;
+        border-radius: var(--radius-pill);
+        border: 1.5px solid #cbd5e1;
+        font-size: 0.86rem;
+        outline: none;
+      }
+      .input-row input:focus { border-color: #0284c7; }
+      .update-item {
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .toast {
+        position: fixed;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: linear-gradient(135deg, #0d9488, #0284c7);
+        color: #fff;
+        padding: 10px 22px;
+        border-radius: var(--radius-pill);
+        font-size: 0.88rem;
+        font-weight: 800;
+        box-shadow: 0 10px 24px rgba(2, 132, 199, 0.3);
+        z-index: 100;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- LAUNCHER VIEW -->
+    <div id="launcher-view">
+      <header class="hub-header">
+        <div class="brand">
+          <div class="brand-logo">🎓</div>
+          <div>
+            <h1>小小学习乐园</h1>
+            <span>武汉初中全科互动学习 · 公益免费桌面版</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="pill-btn mint" onclick="refreshCourses()">↻ 刷新学科</button>
+          <button class="pill-btn primary" onclick="handleImportZip()">📦 导入/更新课程包</button>
+          <button class="pill-btn amber" onclick="openUpdaterModal()">🔄 Gitee 自动更新</button>
+          <button class="pill-btn" onclick="handleOpenCoursesDir()">📂 课程目录</button>
+          <span class="charity-badge">♡ 公益免费</span>
+        </div>
+      </header>
+
+      <main class="hub-main">
+        <!-- Signature Teal-Sky Gradient Hero Banner -->
+        <section class="hero-banner">
+          <div class="hero-banner-left">
+            <div class="hero-title-row">
+              <h2>全科互动学习大厅</h2>
+              <span class="hero-chip">初中同步</span>
+              <span class="hero-chip gold">离线免联网 · 热插拔扩展</span>
+            </div>
+            <p>物理动画实验、英语分级闯关、未来化学/数学一站式直达；单科升级只需导入更新包，无需重装软件！</p>
+          </div>
+          <button class="hero-glass-btn" onclick="openUpdaterModal()">✨ 检查 Gitee 课程更新 →</button>
+        </section>
+
+        <!-- Main Soft Glassy Deck -->
+        <section class="hub-deck">
+          <div class="teacher-bar">
+            <div class="teacher-avatar" aria-hidden="true">💡</div>
+            <div class="teacher-text">
+              <span>小江老师 · 欢迎来到小小学习乐园</span>
+              <p>选一门今天想攻克的学科开始闯关吧！每一科的学习进度与错题记录都会自动安全保存在本机~</p>
+            </div>
+          </div>
+
+          <div id="course-grid" class="course-grid"></div>
+        </section>
+      </main>
+
+      <footer class="hub-footer">
+        小小学习乐园 · 专为中国初中生与武汉学子打造的公益免费互动学习平台 ｜ 零广告 · 本地隐私保护 · 支持多学科动态扩展
+      </footer>
+    </div>
+
+    <!-- ACTIVE COURSE VIEWPORT -->
+    <div id="course-view">
+      <div class="course-topbar">
+        <div class="topbar-left">
+          <button class="pill-btn primary" style="padding:5px 13px; font-size:0.8rem;" onclick="backToLauncher()">← 返回全科大厅</button>
+          <span id="active-course-title" class="topbar-title">正在学习</span>
+          <span id="active-course-mode" class="topbar-mode"></span>
+        </div>
+        <div class="topbar-right">
+          <button class="pill-btn" style="padding:5px 12px; font-size:0.78rem;" onclick="reloadFrame()">↻ 刷新</button>
+          <button class="pill-btn mint" style="padding:5px 12px; font-size:0.78rem;" onclick="openActiveInBrowser()">🌐 在浏览器打开</button>
+        </div>
+      </div>
+      <iframe id="course-frame" allow="microphone; autoplay; clipboard-write"></iframe>
+    </div>
+
+    <!-- GITEE AUTO-UPDATER MODAL -->
+    <div id="updater-modal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🔄 Gitee 软件与课程包自动更新</h3>
+          <button class="pill-btn" style="padding:5px 12px;" onclick="closeUpdaterModal()">关闭</button>
+        </div>
+        <p style="font-size:0.86rem; color:#475569; margin:0 0 12px; line-height:1.6;">
+          输入您的 Gitee 开源仓库 <code>manifest.json</code> 链接（保存后自动记住），即可一键检查底座软件更新，并在线安装或热更新任意学科（物理、英语、化学等）！
+        </p>
+        <div class="input-row">
+          <input id="manifest-url-input" type="url" placeholder="https://gitee.com/你的用户名/study-hub/releases/download/latest/manifest.json" />
+          <button class="pill-btn primary" onclick="runCheckUpdates()">立即检查</button>
+        </div>
+        <div id="update-results" style="font-size:0.88rem; color:#334155;"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+      const invoke = window.__TAURI__?.core?.invoke;
+      const openDialog = window.__TAURI__?.dialog?.open;
+
+      let currentCourseUrl = '';
+      let cachedCourses = [];
+
+      function showToast(msg, ms = 3200) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(el._t);
+        el._t = setTimeout(() => (el.style.display = 'none'), ms);
+      }
+
+      async function refreshCourses() {
+        if (!invoke) return;
+        try {
+          cachedCourses = await invoke('list_courses');
+          renderCourses();
+        } catch (e) {
+          showToast('加载课程列表失败：' + e, 4500);
+        }
+      }
+
+      function renderCourses() {
+        const grid = document.getElementById('course-grid');
+        grid.innerHTML = '';
+
+        for (const c of cachedCourses) {
+          const card = document.createElement('div');
+          card.className = 'course-card';
+          const sourceLabel =
+            c.source === 'external' ? '已热更新 / 外部导入' : c.source === 'portable' ? '便携扩展包' : '内置完整版';
+          const sourceCls = c.source === 'external' ? 'green' : '';
+          card.innerHTML = `
+            <div class="course-banner" style="background:${c.accentColor}">
+              <div class="course-banner-left">
+                <div class="course-icon-box">${c.icon}</div>
+                <div>
+                  <h3>${c.name}</h3>
+                  <div class="course-banner-sub">${c.subject} · ${c.grade}</div>
+                </div>
+              </div>
+              <span class="ver-pill">v${c.version}</span>
+            </div>
+            <div class="course-body">
+              <div class="badges">
+                <span class="pill ${sourceCls}">${sourceLabel}</span>
+                ${c.hasBackend ? '<span class="pill purple">含 SQLite 学情后台</span>' : '<span class="pill green">纯离线秒开</span>'}
+              </div>
+              <p class="course-desc">${c.description}</p>
+              <div class="course-footer">
+                <span class="source-note">点击即进入专属交互空间</span>
+                <button class="pill-btn primary" onclick="enterCourse('${c.id}')">开始学习 →</button>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        }
+
+        // Add new subject card
+        const add = document.createElement('div');
+        add.className = 'course-card add-card';
+        add.onclick = handleImportZip;
+        add.innerHTML = `
+          <div style="font-size:36px;">🧪 ➕</div>
+          <strong style="font-size:1.06rem; color:#0f766e;">添加新学科 / 热更新课程包</strong>
+          <p style="margin:0; font-size:0.84rem; color:#475569; line-height:1.6;">
+            后期做好化学、数学等学科后，点击直接导入 <code>.zip</code> 课程包，或点右上角「Gitee 自动更新」在线安装，无需重装软件！
+          </p>
+        `;
+        grid.appendChild(add);
+      }
+
+      async function enterCourse(id) {
+        const course = cachedCourses.find((x) => x.id === id);
+        showToast(`正在进入「${course ? course.name : id}」...`, 2000);
+        try {
+          const res = await invoke('launch_course', { courseId: id });
+          currentCourseUrl = res.url;
+          document.getElementById('active-course-title').textContent = `${course?.icon || ''} ${course?.name || id}`;
+          document.getElementById('active-course-mode').textContent =
+            res.mode === 'node-backend' ? '本地后台已就绪' : res.mode === 'static-fallback' ? '纯离线前端模式' : '离线极速模式';
+          document.getElementById('course-frame').src = res.url;
+          document.getElementById('launcher-view').style.display = 'none';
+          document.getElementById('course-view').style.display = 'flex';
+          if (res.notice) showToast(res.notice, 5000);
+        } catch (e) {
+          showToast('启动失败：' + e, 4500);
+        }
+      }
+
+      function backToLauncher() {
+        document.getElementById('course-frame').src = 'about:blank';
+        document.getElementById('course-view').style.display = 'none';
+        document.getElementById('launcher-view').style.display = 'flex';
+        refreshCourses();
+      }
+
+      function reloadFrame() {
+        if (currentCourseUrl) {
+          document.getElementById('course-frame').src = currentCourseUrl;
+        }
+      }
+
+      async function openActiveInBrowser() {
+        if (currentCourseUrl) {
+          await invoke('open_external_url', { url: currentCourseUrl });
+        }
+      }
+
+      async function handleImportZip() {
+        if (!openDialog) {
+          showToast('请使用桌面客户端打开以导入文件');
+          return;
+        }
+        try {
+          const selected = await openDialog({
+            multiple: false,
+            filters: [{ name: '课程更新包 (.zip)', extensions: ['zip'] }],
+          });
+          if (!selected) return;
+          showToast('正在解压安装课程包，请稍候...', 6000);
+          const installed = await invoke('import_course_zip', { zipPath: selected });
+          showToast(`✅ 成功安装/更新课程：${installed}`, 4000);
+          await refreshCourses();
+        } catch (e) {
+          showToast('❌ 导入失败：' + e, 5000);
+        }
+      }
+
+      async function handleOpenCoursesDir() {
+        try {
+          await invoke('open_external_courses_dir');
+        } catch (e) {
+          showToast('打开目录失败：' + e);
+        }
+      }
+
+      async function openUpdaterModal() {
+        document.getElementById('updater-modal').classList.add('open');
+        try {
+          const cfg = await invoke('get_hub_config');
+          if (cfg.giteeManifestUrl) {
+            document.getElementById('manifest-url-input').value = cfg.giteeManifestUrl;
+          }
+        } catch (_) {}
+      }
+
+      function closeUpdaterModal() {
+        document.getElementById('updater-modal').classList.remove('open');
+      }
+
+      async function runCheckUpdates() {
+        const url = document.getElementById('manifest-url-input').value.trim();
+        const box = document.getElementById('update-results');
+        if (!url) {
+          box.innerHTML = '<p style="color:#e11d48;">请先输入 Gitee manifest.json 链接！</p>';
+          return;
+        }
+        box.innerHTML = '<p>正在连接 Gitee 检查更新...</p>';
+        try {
+          await invoke('save_hub_config', { config: { giteeManifestUrl: url } });
+          const res = await invoke('check_gitee_updates', { manifestUrl: url });
+          let html = '';
+          if (res.appUpdateAvailable && res.remoteApp) {
+            const dl = res.remoteApp.windowsUrl || res.remoteApp.macosUrl || res.remoteApp.linuxUrl || '';
+            html += `
+              <div class="update-item" style="background:#fffbeb; border-color:#fcd34d;">
+                <div>
+                  <strong>🚀 发现桌面程序新版本 v${res.remoteApp.version}</strong>（当前 v${res.currentAppVersion}）
+                  <div style="font-size:0.8rem; color:#92400e;">${res.remoteApp.notes || ''}</div>
+                </div>
+                ${dl ? `<button class="pill-btn amber" onclick="invoke('open_external_url', { url: '${dl}' })">前往下载</button>` : ''}
+              </div>
+            `;
+          } else {
+            html += `<p style="color:#0f766e; font-weight:700;">✓ 桌面底座已是最新版本 (v${res.currentAppVersion})</p>`;
+          }
+
+          for (const rc of res.remoteCourses) {
+            const btn =
+              rc.status === 'latest'
+                ? '<span class="pill green">已是最新</span>'
+                : `<button class="pill-btn primary" onclick="downloadRemoteCourse('${rc.downloadUrl}', '${rc.name}')">${rc.status === 'new' ? '⬇️ 一键安装新学科' : '⬆️ 一键更新'}</button>`;
+            html += `
+              <div class="update-item">
+                <div>
+                  <strong>${rc.subject} · ${rc.name}</strong>
+                  <div style="font-size:0.78rem; color:#64748b;">
+                    远程 v${rc.remoteVersion} ${rc.localVersion ? '｜ 本地 v' + rc.localVersion : '｜ 未安装'}
+                    ${rc.changelog ? ' · ' + rc.changelog : ''}
+                  </div>
+                </div>
+                ${btn}
+              </div>
+            `;
+          }
+          box.innerHTML = html || '<p>manifest.json 中暂无课程条目。</p>';
+        } catch (e) {
+          box.innerHTML = `<p style="color:#e11d48;">检查失败：${e}</p>`;
+        }
+      }
+
+      async function downloadRemoteCourse(url, name) {
+        showToast(`正在从 Gitee 下载并安装「${name}」...`, 12000);
+        try {
+          const msg = await invoke('install_remote_course', { downloadUrl: url });
+          showToast(`✅ 安装/更新成功：${msg}`, 4000);
+          await refreshCourses();
+          await runCheckUpdates();
+        } catch (e) {
+          showToast('❌ 安装失败：' + e, 5000);
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', refreshCourses);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Generated course bundles & release artifacts
+# (rebuilt via npm run sync-courses / npm run pack-courses / build-all.bat)
+bundled-courses/
+release-packs/
+release-out/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
