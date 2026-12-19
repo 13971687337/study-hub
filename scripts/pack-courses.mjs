@@ -11,7 +11,7 @@ const RELEASE_PACKS = path.join(HUB_ROOT, 'release-packs')
 fs.mkdirSync(RELEASE_PACKS, { recursive: true })
 
 const pkg = JSON.parse(fs.readFileSync(path.join(HUB_ROOT, 'package.json'), 'utf8'))
-const GITEE_BASE = process.env.GITEE_RELEASE_BASE || 'https://gitee.com/你的用户名/study-hub/releases/download/latest'
+const GITEE_BASE = process.env.GITEE_RELEASE_BASE || 'https://gitee.com/ZaneGitHome/study-hub/releases/download/latest'
 
 const manifest = {
   app: {

@@ -616,7 +616,7 @@
           输入您的 Gitee 开源仓库 <code>manifest.json</code> 链接（保存后自动记住），即可一键检查底座软件更新，并在线安装或热更新任意学科（物理、英语、化学等）！
         </p>
         <div class="input-row">
-          <input id="manifest-url-input" type="url" placeholder="https://gitee.com/你的用户名/study-hub/releases/download/latest/manifest.json" />
+          <input id="manifest-url-input" type="url" placeholder="https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json" />
           <button class="pill-btn primary" onclick="runCheckUpdates()">立即检查</button>
         </div>
         <div id="update-results" style="font-size:0.88rem; color:#334155;"></div>
@@ -765,14 +765,17 @@
         }
       }
 
+      const DEFAULT_MANIFEST_URL = 'https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json';
+
       async function openUpdaterModal() {
         document.getElementById('updater-modal').classList.add('open');
+        const input = document.getElementById('manifest-url-input');
         try {
           const cfg = await invoke('get_hub_config');
-          if (cfg.giteeManifestUrl) {
-            document.getElementById('manifest-url-input').value = cfg.giteeManifestUrl;
-          }
-        } catch (_) {}
+          input.value = cfg.giteeManifestUrl || DEFAULT_MANIFEST_URL;
+        } catch (_) {
+          if (!input.value) input.value = DEFAULT_MANIFEST_URL;
+        }
       }
 
       function closeUpdaterModal() {
