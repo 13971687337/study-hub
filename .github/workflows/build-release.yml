@@ -69,28 +69,18 @@ jobs:
         run: npm run pack-courses
 
       - name: Build Tauri v2 bundle
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: ${{ matrix.args }}
-          tagName: v__VERSION__
-          releaseName: '小小学习乐园 v__VERSION__'
-          releaseBody: '包含 Windows (.exe)、macOS (.dmg) 与 Linux (.AppImage) 三平台安装包。'
-          releaseDraft: true
-          prerelease: false
+        run: npx tauri build ${{ matrix.args }}
 
       - name: Upload platform installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
           path: ${{ matrix.bundle_glob }}
-          if-no-files-found: warn
+          if-no-files-found: error
 
   upload-to-gitee:
     needs: build-tauri
     runs-on: ubuntu-latest
-    if: ${{ secrets.GITEE_TOKEN != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -109,17 +99,23 @@ jobs:
       - name: Generate manifest.json
         run: |
           mkdir -p bundled-courses
+          echo "placeholder" > bundled-courses/.keep
           npm run pack-courses
 
       - name: Upload Windows / macOS / Linux installers & manifest.json to Gitee Release (latest)
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "[WARN] GITEE_TOKEN secret is not set; skipping Gitee Release upload."
+            exit 0
+          fi
           VER=$(node -p "require('./package.json').version")
           FILES=("release-packs/manifest.json")
           for f in all-installers/*; do
             [ -f "$f" ] && FILES+=("$f")
           done
+          echo "Files to upload: ${FILES[*]}"
           node scripts/upload-gitee-release.mjs \
             --repo ZaneGitHome/study-hub \
             --tag latest \
