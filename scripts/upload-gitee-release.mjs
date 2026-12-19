@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -123,17 +124,49 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token) {
   }
 
   console.log(`[Gitee] Uploading ${fileName} (${sizeMB} MB) -> ${owner}/${repo} ...`)
-  const buffer = fs.readFileSync(absPath)
-  const form = new FormData()
-  form.append('access_token', token)
-  form.append('file', new Blob([buffer]), fileName)
-
   const url = `https://gitee.com/api/v5/repos/${owner}/${repo}/releases/${releaseId}/attach_files`
-  const res = await apiJson(url, { method: 'POST', body: form })
-  if (!res.ok) {
-    throw new Error(`上传 ${fileName} 失败 (${res.status}): ${JSON.stringify(res.data)}`)
+  const curlBin = process.platform === 'win32' ? 'curl.exe' : 'curl'
+
+  let lastErr = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = spawnSync(
+      curlBin,
+      [
+        '-sS',
+        '-w',
+        '\nHTTP_STATUS:%{http_code}',
+        '--http1.1',
+        '--connect-timeout',
+        '30',
+        '--max-time',
+        '600',
+        '-X',
+        'POST',
+        '-F',
+        `access_token=${token}`,
+        '-F',
+        `file=@${absPath};filename=${fileName}`,
+        url,
+      ],
+      { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+    )
+
+    const out = (res.stdout || '').trim()
+    const match = out.match(/HTTP_STATUS:(\d+)$/)
+    const status = match ? Number(match[1]) : 0
+    const body = match ? out.slice(0, match.index).trim() : out
+
+    if (res.status === 0 && status >= 200 && status < 300) {
+      console.log(`[Gitee] Uploaded OK: ${fileName}`)
+      return
+    }
+    lastErr = `attempt ${attempt}/3 failed (exit=${res.status}, http=${status}): ${res.stderr || body}`
+    console.warn(`[Gitee] ${lastErr}`)
+    if (attempt < 3) {
+      await new Promise((r) => setTimeout(r, 5000))
+    }
   }
-  console.log(`[Gitee] Uploaded OK: ${fileName}`)
+  throw new Error(`上传 ${fileName} 失败: ${lastErr}`)
 }
 
 async function main() {
