@@ -81,6 +81,8 @@ jobs:
   upload-to-gitee:
     needs: build-tauri
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -102,7 +104,28 @@ jobs:
           echo "placeholder" > bundled-courses/.keep
           npm run pack-courses
 
-      - name: Upload Windows / macOS / Linux installers & manifest.json to Gitee Release (latest)
+      - name: Publish all 4-platform installers to GitHub Release (guaranteed fast)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          TAG="v${VER}"
+          FILES=("release-packs/manifest.json")
+          for f in all-installers/*; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          echo "Publishing to GitHub Release ${TAG}: ${FILES[*]}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${FILES[@]}" --clobber
+          else
+            gh release create "${TAG}" "${FILES[@]}" \
+              --title "StudyHub v${VER} (Windows / macOS / Linux)" \
+              --notes "包含 Windows (.exe)、macOS Apple 芯片 (.dmg)、macOS Intel (.dmg) 与 Linux (.AppImage) 全平台安装包。"
+          fi
+
+      - name: Sync installers & manifest.json to Gitee Release (latest)
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
@@ -115,7 +138,7 @@ jobs:
           for f in all-installers/*; do
             [ -f "$f" ] && FILES+=("$f")
           done
-          echo "Files to upload: ${FILES[*]}"
+          echo "Syncing to Gitee: ${FILES[*]}"
           node scripts/upload-gitee-release.mjs \
             --repo ZaneGitHome/study-hub \
             --tag latest \

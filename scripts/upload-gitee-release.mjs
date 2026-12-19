@@ -156,9 +156,13 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token, existin
   const res = await curlRequest(
     [
       '--connect-timeout',
+      '20',
+      '--speed-limit',
+      '10240',
+      '--speed-time',
       '30',
       '--max-time',
-      '600',
+      '180',
       '-X',
       'POST',
       '-F',
@@ -167,7 +171,7 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token, existin
       `file=@${absPath};filename=${fileName}`,
       url,
     ],
-    { maxRetries: 3 },
+    { maxRetries: 2 },
   )
   if (!res.ok) {
     throw new Error(`上传 ${fileName} 失败 (${res.status}): ${JSON.stringify(res.data)}`)
