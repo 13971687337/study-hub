@@ -1,0 +1,3 @@
+# Force Windows CRLF for all batch files to prevent cmd.exe parsing corruption
+*.bat text eol=crlf
+*.sh text eol=lf

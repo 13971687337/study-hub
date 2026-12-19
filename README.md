@@ -101,6 +101,10 @@ F:\study\
    - Windows 本机双击 `build-all.bat` 产出 Windows 包；macOS/Linux 包通过 `.github/workflows/build-release.yml`（推送 tag `v*`）或本机 `./build-mac-linux.sh` 产出。
 4. **学科前端路径规范**：
    - 任何新接入的纯前端项目必须使用相对资源路径（如 `physics` 已在 `vite.config.ts` 中配置 `base: './'`，音频请求使用 `./audio/...`）。
+5. **Windows `.bat` 批处理规范（严防乱码与截断铁律）**：
+   - **禁止在 `.bat` 文件中直接编写中文字符或复杂 `if (...)` / `for (...)` 逻辑**；
+   - `.bat` 必须保持**纯 ASCII 英文启动器**（仅保留 `@echo off`、`chcp 65001 >nul`、`cd /d "%~dp0"`、`node scripts/xxx.mjs`、`pause` 约 5 行），且**必须使用 Windows `CRLF (\r\n)` 换行**（已在 `.gitattributes` 中锁定 `*.bat text eol=crlf`）；
+   - 所有中文提示、交互菜单、文件操作与网络请求统一放进 Node.js `.mjs` 脚本实现。
 
 ---
 
