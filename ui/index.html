@@ -534,6 +534,45 @@
         z-index: 100;
         display: none;
       }
+
+      .update-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        background: linear-gradient(135deg, #fffbeb, #fef3c7);
+        border: 1.5px solid #fcd34d;
+        border-radius: 16px;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+        color: #92400e;
+        font-size: 0.88rem;
+      }
+
+      .update-banner-text {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        min-width: 240px;
+        line-height: 1.5;
+      }
+
+      .update-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #fff;
+        font-size: 0.72rem;
+        font-weight: 800;
+        margin-left: 4px;
+      }
     </style>
   </head>
   <body>
@@ -550,7 +589,7 @@
         <div class="header-actions">
           <button class="pill-btn mint" onclick="refreshCourses()">↻ 刷新学科</button>
           <button class="pill-btn primary" onclick="handleImportZip()">📦 导入/更新课程包</button>
-          <button class="pill-btn amber" onclick="openUpdaterModal()">🔄 Gitee 自动更新</button>
+          <button id="updater-nav-btn" class="pill-btn amber" onclick="openUpdaterModal()">🔄 Gitee 自动更新</button>
           <button class="pill-btn" onclick="handleOpenCoursesDir()">📂 课程目录</button>
           <span class="charity-badge">♡ 公益免费</span>
         </div>
@@ -572,6 +611,14 @@
 
         <!-- Main Soft Glassy Deck -->
         <section class="hub-deck">
+          <div id="auto-update-banner" class="update-banner">
+            <div class="update-banner-text">
+              <span style="font-size:1.25rem;">🎉</span>
+              <span id="auto-update-banner-msg">检测到新版本可更新</span>
+            </div>
+            <button class="pill-btn primary" style="padding:6px 14px; font-size:0.82rem;" onclick="openUpdaterModal()">立即查看并更新 →</button>
+          </div>
+
           <div class="teacher-bar">
             <div class="teacher-avatar" aria-hidden="true">💡</div>
             <div class="teacher-text">
@@ -766,15 +813,108 @@
       }
 
       const DEFAULT_MANIFEST_URL = 'https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json';
+      let latestUpdateResult = null;
+
+      function formatPlatformName(p) {
+        if (p === 'windows') return 'Windows';
+        if (p === 'macos-arm64') return 'macOS (Apple 芯片)';
+        if (p === 'macos-x64') return 'macOS (Intel)';
+        if (p === 'linux') return 'Linux';
+        return p || '当前系统';
+      }
+
+      function renderUpdateResults(res) {
+        const box = document.getElementById('update-results');
+        let html = '';
+        if (res.appUpdateAvailable && res.remoteApp) {
+          const dl =
+            res.recommendedAppUrl ||
+            res.remoteApp.windowsUrl ||
+            res.remoteApp.macosUrl ||
+            res.remoteApp.linuxUrl ||
+            '';
+          html += `
+            <div class="update-item" style="background:#fffbeb; border-color:#fcd34d;">
+              <div>
+                <strong>🚀 发现桌面程序新版本 v${res.remoteApp.version}</strong>（当前 v${res.currentAppVersion} · ${formatPlatformName(res.platform)}）
+                <div style="font-size:0.8rem; color:#92400e;">${res.remoteApp.notes || ''}</div>
+              </div>
+              ${dl ? `<button class="pill-btn amber" onclick="invoke('open_external_url', { url: '${dl}' })">下载 ${formatPlatformName(res.platform)} 版</button>` : ''}
+            </div>
+          `;
+        } else {
+          html += `<p style="color:#0f766e; font-weight:700;">✓ 桌面底座已是最新版本 (v${res.currentAppVersion} · ${formatPlatformName(res.platform)})</p>`;
+        }
+
+        for (const rc of res.remoteCourses) {
+          const btn =
+            rc.status === 'latest'
+              ? '<span class="pill green">已是最新</span>'
+              : `<button class="pill-btn primary" onclick="downloadRemoteCourse('${rc.downloadUrl}', '${rc.name}')">${rc.status === 'new' ? '⬇️ 一键安装新学科' : '⬆️ 一键更新'}</button>`;
+          html += `
+            <div class="update-item">
+              <div>
+                <strong>${rc.subject} · ${rc.name}</strong>
+                <div style="font-size:0.78rem; color:#64748b;">
+                  远程 v${rc.remoteVersion} ${rc.localVersion ? '｜ 本地 v' + rc.localVersion : '｜ 未安装'}
+                  ${rc.changelog ? ' · ' + rc.changelog : ''}
+                </div>
+              </div>
+              ${btn}
+            </div>
+          `;
+        }
+        box.innerHTML = html || '<p>manifest.json 中暂无课程条目。</p>';
+      }
+
+      function applyUpdateNotifications(res) {
+        latestUpdateResult = res;
+        const pendingCourses = (res.remoteCourses || []).filter((c) => c.status === 'update' || c.status === 'new');
+        const totalCount = (res.appUpdateAvailable ? 1 : 0) + pendingCourses.length;
+        const navBtn = document.getElementById('updater-nav-btn');
+        const banner = document.getElementById('auto-update-banner');
+        const bannerMsg = document.getElementById('auto-update-banner-msg');
+
+        if (totalCount > 0) {
+          const items = [];
+          if (res.appUpdateAvailable && res.remoteApp) {
+            items.push(`桌面底座 v${res.remoteApp.version}`);
+          }
+          for (const c of pendingCourses) {
+            items.push(`${c.subject} v${c.remoteVersion}${c.status === 'new' ? '（新学科）' : ''}`);
+          }
+          navBtn.innerHTML = `🔄 Gitee 自动更新 <span class="update-badge">${totalCount}</span>`;
+          bannerMsg.innerHTML = `<strong>发现 ${totalCount} 项可用更新：</strong>${items.join('、')}`;
+          banner.style.display = 'flex';
+        } else {
+          navBtn.textContent = '🔄 Gitee 自动更新';
+          banner.style.display = 'none';
+        }
+      }
+
+      async function autoCheckUpdatesOnStartup() {
+        if (!invoke) return;
+        try {
+          const cfg = await invoke('get_hub_config');
+          const url = (cfg && cfg.giteeManifestUrl) || DEFAULT_MANIFEST_URL;
+          const res = await invoke('check_gitee_updates', { manifestUrl: url });
+          applyUpdateNotifications(res);
+        } catch (_) {
+          // 离线或尚未发布 Release 时静默忽略，不影响正常学习
+        }
+      }
 
       async function openUpdaterModal() {
         document.getElementById('updater-modal').classList.add('open');
         const input = document.getElementById('manifest-url-input');
         try {
           const cfg = await invoke('get_hub_config');
-          input.value = cfg.giteeManifestUrl || DEFAULT_MANIFEST_URL;
+          input.value = (cfg && cfg.giteeManifestUrl) || DEFAULT_MANIFEST_URL;
         } catch (_) {
           if (!input.value) input.value = DEFAULT_MANIFEST_URL;
+        }
+        if (latestUpdateResult) {
+          renderUpdateResults(latestUpdateResult);
         }
       }
 
@@ -793,41 +933,8 @@
         try {
           await invoke('save_hub_config', { config: { giteeManifestUrl: url } });
           const res = await invoke('check_gitee_updates', { manifestUrl: url });
-          let html = '';
-          if (res.appUpdateAvailable && res.remoteApp) {
-            const dl = res.remoteApp.windowsUrl || res.remoteApp.macosUrl || res.remoteApp.linuxUrl || '';
-            html += `
-              <div class="update-item" style="background:#fffbeb; border-color:#fcd34d;">
-                <div>
-                  <strong>🚀 发现桌面程序新版本 v${res.remoteApp.version}</strong>（当前 v${res.currentAppVersion}）
-                  <div style="font-size:0.8rem; color:#92400e;">${res.remoteApp.notes || ''}</div>
-                </div>
-                ${dl ? `<button class="pill-btn amber" onclick="invoke('open_external_url', { url: '${dl}' })">前往下载</button>` : ''}
-              </div>
-            `;
-          } else {
-            html += `<p style="color:#0f766e; font-weight:700;">✓ 桌面底座已是最新版本 (v${res.currentAppVersion})</p>`;
-          }
-
-          for (const rc of res.remoteCourses) {
-            const btn =
-              rc.status === 'latest'
-                ? '<span class="pill green">已是最新</span>'
-                : `<button class="pill-btn primary" onclick="downloadRemoteCourse('${rc.downloadUrl}', '${rc.name}')">${rc.status === 'new' ? '⬇️ 一键安装新学科' : '⬆️ 一键更新'}</button>`;
-            html += `
-              <div class="update-item">
-                <div>
-                  <strong>${rc.subject} · ${rc.name}</strong>
-                  <div style="font-size:0.78rem; color:#64748b;">
-                    远程 v${rc.remoteVersion} ${rc.localVersion ? '｜ 本地 v' + rc.localVersion : '｜ 未安装'}
-                    ${rc.changelog ? ' · ' + rc.changelog : ''}
-                  </div>
-                </div>
-                ${btn}
-              </div>
-            `;
-          }
-          box.innerHTML = html || '<p>manifest.json 中暂无课程条目。</p>';
+          applyUpdateNotifications(res);
+          renderUpdateResults(res);
         } catch (e) {
           box.innerHTML = `<p style="color:#e11d48;">检查失败：${e}</p>`;
         }
@@ -845,7 +952,10 @@
         }
       }
 
-      window.addEventListener('DOMContentLoaded', refreshCourses);
+      window.addEventListener('DOMContentLoaded', async () => {
+        await refreshCourses();
+        autoCheckUpdatesOnStartup();
+      });
     </script>
   </body>
 </html>

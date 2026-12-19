@@ -70,6 +70,7 @@ pub struct RemoteAppUpdate {
     pub notes: Option<String>,
     pub windows_url: Option<String>,
     pub macos_url: Option<String>,
+    pub macos_intel_url: Option<String>,
     pub linux_url: Option<String>,
 }
 
@@ -90,13 +91,16 @@ pub struct RemoteCourseItem {
 pub struct RemoteManifest {
     pub app: Option<RemoteAppUpdate>,
     pub courses: Option<Vec<RemoteCourseItem>>,
+    pub course_manifest_urls: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheckResult {
     pub current_app_version: String,
+    pub platform: String,
     pub app_update_available: bool,
+    pub recommended_app_url: Option<String>,
     pub remote_app: Option<RemoteAppUpdate>,
     pub remote_courses: Vec<RemoteCourseStatus>,
 }
@@ -123,7 +127,9 @@ pub struct HubConfig {
 impl Default for HubConfig {
     fn default() -> Self {
         Self {
-            gitee_manifest_url: String::new(),
+            gitee_manifest_url:
+                "https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json"
+                    .to_string(),
         }
     }
 }
@@ -679,8 +685,54 @@ fn open_external_url(url: String) -> Result<(), String> {
     open::that(&url).map_err(|e| format!("无法打开链接: {}", e))
 }
 
+fn current_platform_key() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", _) => "windows",
+        ("macos", "aarch64") => "macos-arm64",
+        ("macos", _) => "macos-x64",
+        ("linux", _) => "linux",
+        _ => std::env::consts::OS,
+    }
+}
+
+fn pick_recommended_app_url(app: &RemoteAppUpdate, platform: &str) -> Option<String> {
+    match platform {
+        "windows" => app.windows_url.clone(),
+        "macos-arm64" => app.macos_url.clone().or_else(|| app.macos_intel_url.clone()),
+        "macos-x64" => app.macos_intel_url.clone().or_else(|| app.macos_url.clone()),
+        "linux" => app.linux_url.clone(),
+        _ => app
+            .windows_url
+            .clone()
+            .or_else(|| app.macos_url.clone())
+            .or_else(|| app.linux_url.clone()),
+    }
+}
+
+fn fetch_course_sub_manifest(
+    client: &reqwest::blocking::Client,
+    url: &str,
+) -> Vec<RemoteCourseItem> {
+    let Ok(resp) = client.get(url).send() else {
+        return Vec::new();
+    };
+    let Ok(ok_resp) = resp.error_for_status() else {
+        return Vec::new();
+    };
+    let Ok(text) = ok_resp.text() else {
+        return Vec::new();
+    };
+    if let Ok(single) = serde_json::from_str::<RemoteCourseItem>(&text) {
+        return vec![single];
+    }
+    if let Ok(manifest) = serde_json::from_str::<RemoteManifest>(&text) {
+        return manifest.courses.unwrap_or_default();
+    }
+    Vec::new()
+}
+
 #[tauri::command]
-fn check_gitee_updates(
+async fn check_gitee_updates(
     app: AppHandle,
     state: State<'_, HubState>,
     manifest_url: String,
@@ -688,64 +740,104 @@ fn check_gitee_updates(
     if !manifest_url.starts_with("https://") && !manifest_url.starts_with("http://") {
         return Err("请输入有效的 Gitee manifest.json 链接（以 https:// 开头）".to_string());
     }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("StudyHub-Updater/1.0")
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let remote: RemoteManifest = client
-        .get(&manifest_url)
-        .send()
-        .map_err(|e| format!("连接 Gitee 失败: {}", e))?
-        .error_for_status()
-        .map_err(|e| format!("获取更新清单失败: {}", e))?
-        .json()
-        .map_err(|e| format!("manifest.json 解析失败: {}", e))?;
 
     let current_app_version = app.package_info().version.to_string();
-    let app_update_available = remote
-        .app
-        .as_ref()
-        .map(|a| version_is_newer(&a.version, &current_app_version))
-        .unwrap_or(false);
-
     let local_courses = discover_courses(&app, &state);
     let local_map: HashMap<String, String> = local_courses
         .into_iter()
         .map(|c| (c.id, c.version))
         .collect();
 
-    let remote_courses = remote
-        .courses
-        .unwrap_or_default()
-        .into_iter()
-        .map(|rc| {
-            let local_v = local_map.get(&rc.id).cloned();
-            let status = match &local_v {
-                None => "new".to_string(),
-                Some(lv) if version_is_newer(&rc.version, lv) => "update".to_string(),
-                _ => "latest".to_string(),
-            };
-            RemoteCourseStatus {
-                id: rc.id,
-                name: rc.name,
-                subject: rc.subject,
-                local_version: local_v,
-                remote_version: rc.version,
-                status,
-                download_url: rc.download_url,
-                changelog: rc.changelog.unwrap_or_default(),
-            }
-        })
-        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("StudyHub-Updater/1.0")
+            .build()
+            .map_err(|e| e.to_string())?;
 
-    Ok(UpdateCheckResult {
-        current_app_version,
-        app_update_available,
-        remote_app: remote.app,
-        remote_courses,
+        let remote: RemoteManifest = client
+            .get(&manifest_url)
+            .send()
+            .map_err(|e| format!("连接 Gitee 失败: {}", e))?
+            .error_for_status()
+            .map_err(|e| format!("获取更新清单失败: {}", e))?
+            .json()
+            .map_err(|e| format!("manifest.json 解析失败: {}", e))?;
+
+        let platform = current_platform_key().to_string();
+        let app_update_available = remote
+            .app
+            .as_ref()
+            .map(|a| version_is_newer(&a.version, &current_app_version))
+            .unwrap_or(false);
+        let recommended_app_url = remote
+            .app
+            .as_ref()
+            .and_then(|a| pick_recommended_app_url(a, &platform));
+
+        // Merge courses from main manifest + independent subject repository manifests
+        let mut merged_courses: HashMap<String, RemoteCourseItem> = HashMap::new();
+        for rc in remote.courses.unwrap_or_default() {
+            merged_courses.insert(rc.id.clone(), rc);
+        }
+        for sub_url in remote.course_manifest_urls.unwrap_or_default() {
+            if !sub_url.starts_with("https://") && !sub_url.starts_with("http://") {
+                continue;
+            }
+            for rc in fetch_course_sub_manifest(&client, &sub_url) {
+                let replace = match merged_courses.get(&rc.id) {
+                    None => true,
+                    Some(existing) => !version_is_newer(&existing.version, &rc.version),
+                };
+                if replace {
+                    merged_courses.insert(rc.id.clone(), rc);
+                }
+            }
+        }
+
+        let mut remote_courses: Vec<RemoteCourseStatus> = merged_courses
+            .into_values()
+            .map(|rc| {
+                let local_v = local_map.get(&rc.id).cloned();
+                let status = match &local_v {
+                    None => "new".to_string(),
+                    Some(lv) if version_is_newer(&rc.version, lv) => "update".to_string(),
+                    _ => "latest".to_string(),
+                };
+                RemoteCourseStatus {
+                    id: rc.id,
+                    name: rc.name,
+                    subject: rc.subject,
+                    local_version: local_v,
+                    remote_version: rc.version,
+                    status,
+                    download_url: rc.download_url,
+                    changelog: rc.changelog.unwrap_or_default(),
+                }
+            })
+            .collect();
+
+        remote_courses.sort_by(|a, b| {
+            let rank = |id: &str| match id {
+                "physics" => 0,
+                "english" => 1,
+                "chemistry" => 2,
+                _ => 10,
+            };
+            rank(&a.id).cmp(&rank(&b.id)).then(a.id.cmp(&b.id))
+        });
+
+        Ok(UpdateCheckResult {
+            current_app_version,
+            platform,
+            app_update_available,
+            recommended_app_url,
+            remote_app: remote.app,
+            remote_courses,
+        })
     })
+    .await
+    .map_err(|e| format!("检查更新任务异常: {}", e))?
 }
 
 #[tauri::command]

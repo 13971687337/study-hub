@@ -11,6 +11,9 @@ bundled-courses/
 release-packs/
 release-out/
 
+# Local secrets (never commit)
+.gitee-token.local
+
 # OS & Editor files
 .DS_Store
 Thumbs.db

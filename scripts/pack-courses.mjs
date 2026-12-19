@@ -16,11 +16,16 @@ const GITEE_BASE = process.env.GITEE_RELEASE_BASE || 'https://gitee.com/ZaneGitH
 const manifest = {
   app: {
     version: pkg.version,
-    notes: '小小学习乐园桌面底座（支持物理、英语与未来化学等学科热插拔更新）',
+    notes: process.env.RELEASE_NOTES || `小小学习乐园桌面底座 v${pkg.version}（支持 Windows / macOS / Linux 自动更新）`,
     windowsUrl: `${GITEE_BASE}/StudyHub_${pkg.version}_x64-setup.exe`,
     macosUrl: `${GITEE_BASE}/StudyHub_${pkg.version}_aarch64.dmg`,
+    macosIntelUrl: `${GITEE_BASE}/StudyHub_${pkg.version}_x64.dmg`,
     linuxUrl: `${GITEE_BASE}/StudyHub_${pkg.version}_amd64.AppImage`,
   },
+  courseManifestUrls: [
+    'https://gitee.com/ZaneGitHome/physics/releases/download/latest/course-manifest.json',
+    'https://gitee.com/ZaneGitHome/english/releases/download/latest/course-manifest.json',
+  ],
   courses: [],
 }
 
