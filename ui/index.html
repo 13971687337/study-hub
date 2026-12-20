@@ -573,6 +573,71 @@
         font-weight: 800;
         margin-left: 4px;
       }
+
+      .sync-card {
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+        background: linear-gradient(135deg, #f0fdfa, #f0f9ff);
+        border: 1.5px solid #99f6e4;
+        border-radius: 16px;
+        padding: 14px 18px;
+        margin-bottom: 16px;
+        color: #0f766e;
+        font-size: 0.88rem;
+      }
+
+      .sync-card.error {
+        background: linear-gradient(135deg, #fff1f2, #fff7ed);
+        border-color: #fecdd3;
+        color: #be123c;
+      }
+
+      .sync-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-weight: 700;
+      }
+
+      .sync-progress-track {
+        width: 100%;
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(15, 118, 110, 0.14);
+        overflow: hidden;
+      }
+
+      .sync-progress-bar {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0d9488, #0284c7);
+        transition: width 0.18s ease;
+      }
+
+      .sync-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.8rem;
+        color: #475569;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .auto-toggle-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.84rem;
+        color: #334155;
+        margin: 0 0 12px;
+        cursor: pointer;
+        user-select: none;
+      }
     </style>
   </head>
   <body>
@@ -611,6 +676,20 @@
 
         <!-- Main Soft Glassy Deck -->
         <section class="hub-deck">
+          <div id="sync-progress-card" class="sync-card">
+            <div class="sync-card-head">
+              <span id="sync-title">📦 正在准备课程资源包...</span>
+              <span id="sync-percent">0%</span>
+            </div>
+            <div class="sync-progress-track">
+              <div id="sync-progress-bar" class="sync-progress-bar"></div>
+            </div>
+            <div class="sync-meta">
+              <span id="sync-detail">正在连接分发服务器...</span>
+              <button id="sync-retry-btn" class="pill-btn primary" style="display:none; padding:5px 12px; font-size:0.78rem; white-space:nowrap;" onclick="autoCheckUpdatesOnStartup(true)">↻ 重试自动下载</button>
+            </div>
+          </div>
+
           <div id="auto-update-banner" class="update-banner">
             <div class="update-banner-text">
               <span style="font-size:1.25rem;">🎉</span>
@@ -664,7 +743,23 @@
         </p>
         <div class="input-row">
           <input id="manifest-url-input" type="url" placeholder="https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest/manifest.json" />
-          <button class="pill-btn primary" onclick="runCheckUpdates()">立即检查</button>
+          <button class="pill-btn primary" style="white-space:nowrap;" onclick="runCheckUpdates()">立即检查</button>
+        </div>
+        <label class="auto-toggle-row">
+          <input id="auto-update-toggle" type="checkbox" checked onchange="saveAutoUpdatePref()" />
+          <span>启动时自动下载缺失学科并自动更新课程包（不打断学习，保留学情数据）</span>
+        </label>
+        <div id="modal-progress-box" class="sync-card" style="margin-bottom:12px;">
+          <div class="sync-card-head">
+            <span id="modal-sync-title">正在下载课程包...</span>
+            <span id="modal-sync-percent">0%</span>
+          </div>
+          <div class="sync-progress-track">
+            <div id="modal-sync-progress-bar" class="sync-progress-bar"></div>
+          </div>
+          <div class="sync-meta">
+            <span id="modal-sync-detail">请稍候...</span>
+          </div>
         </div>
         <div id="update-results" style="font-size:0.88rem; color:#334155;"></div>
       </div>
@@ -675,9 +770,12 @@
     <script>
       const invoke = window.__TAURI__?.core?.invoke;
       const openDialog = window.__TAURI__?.dialog?.open;
+      const listenEvent = window.__TAURI__?.event?.listen;
 
       let currentCourseUrl = '';
       let cachedCourses = [];
+      let isSyncingCourses = false;
+      let currentSyncLabel = '';
 
       function showToast(msg, ms = 3200) {
         const el = document.getElementById('toast');
@@ -830,6 +928,79 @@
         return p || '当前系统';
       }
 
+      function formatBytesMB(bytes) {
+        if (!bytes || bytes <= 0) return '0.0';
+        return (bytes / 1024 / 1024).toFixed(1);
+      }
+
+      function setSyncCardUI({ visible, isError = false, title = '', percent = 0, detail = '', showRetry = false }) {
+        const card = document.getElementById('sync-progress-card');
+        const mCard = document.getElementById('modal-progress-box');
+        if (!card) return;
+        card.style.display = visible ? 'flex' : 'none';
+        card.classList.toggle('error', isError);
+        document.getElementById('sync-title').textContent = title;
+        document.getElementById('sync-percent').textContent = isError ? '失败' : `${Math.round(percent)}%`;
+        document.getElementById('sync-progress-bar').style.width = `${Math.max(0, Math.min(100, percent))}%`;
+        document.getElementById('sync-detail').textContent = detail;
+        document.getElementById('sync-retry-btn').style.display = showRetry ? 'inline-flex' : 'none';
+
+        if (mCard) {
+          mCard.style.display = visible && !isError ? 'flex' : 'none';
+          document.getElementById('modal-sync-title').textContent = title;
+          document.getElementById('modal-sync-percent').textContent = `${Math.round(percent)}%`;
+          document.getElementById('modal-sync-progress-bar').style.width = `${Math.max(0, Math.min(100, percent))}%`;
+          document.getElementById('modal-sync-detail').textContent = detail;
+        }
+      }
+
+      function setupProgressListener() {
+        if (!listenEvent) return;
+        listenEvent('course-download-progress', (event) => {
+          const p = event?.payload;
+          if (!p) return;
+          const prefix = currentSyncLabel || `📦 正在处理「${p.courseName || '课程包'}」`;
+          if (p.phase === 'extracting') {
+            setSyncCardUI({
+              visible: true,
+              title: prefix,
+              percent: 100,
+              detail: '下载完成，正在安全解压并安装到本机（自动保留学情数据）...',
+            });
+          } else if (p.phase === 'done') {
+            setSyncCardUI({
+              visible: true,
+              title: prefix,
+              percent: 100,
+              detail: '✅ 安装完成！',
+            });
+          } else {
+            const detail =
+              p.total > 0
+                ? `已下载 ${formatBytesMB(p.downloaded)} MB / ${formatBytesMB(p.total)} MB`
+                : `已下载 ${formatBytesMB(p.downloaded)} MB...`;
+            setSyncCardUI({
+              visible: true,
+              title: prefix,
+              percent: p.percent || 0,
+              detail,
+            });
+          }
+        }).catch(() => {});
+      }
+
+      async function saveAutoUpdatePref() {
+        if (!invoke) return;
+        const url = resolveManifestUrl(document.getElementById('manifest-url-input').value);
+        const autoUpdateCourses = document.getElementById('auto-update-toggle').checked;
+        try {
+          await invoke('save_hub_config', { config: { giteeManifestUrl: url, autoUpdateCourses } });
+          showToast(autoUpdateCourses ? '已开启启动时自动下载与更新课程' : '已切换为手动确认更新', 2500);
+        } catch (e) {
+          showToast('保存设置失败：' + e, 3500);
+        }
+      }
+
       function renderUpdateResults(res) {
         const box = document.getElementById('update-results');
         let html = '';
@@ -846,7 +1017,7 @@
                 <strong>🚀 发现桌面程序新版本 v${res.remoteApp.version}</strong>（当前 v${res.currentAppVersion} · ${formatPlatformName(res.platform)}）
                 <div style="font-size:0.8rem; color:#92400e;">${res.remoteApp.notes || ''}</div>
               </div>
-              ${dl ? `<button class="pill-btn amber" onclick="invoke('open_external_url', { url: '${dl}' })">下载 ${formatPlatformName(res.platform)} 版</button>` : ''}
+              ${dl ? `<button class="pill-btn amber" style="white-space:nowrap;" onclick="invoke('open_external_url', { url: '${dl}' })">下载 ${formatPlatformName(res.platform)} 版</button>` : ''}
             </div>
           `;
         } else {
@@ -856,8 +1027,8 @@
         for (const rc of res.remoteCourses) {
           const btn =
             rc.status === 'latest'
-              ? '<span class="pill green">已是最新</span>'
-              : `<button class="pill-btn primary" onclick="downloadRemoteCourse('${rc.downloadUrl}', '${rc.name}')">${rc.status === 'new' ? '⬇️ 一键安装新学科' : '⬆️ 一键更新'}</button>`;
+              ? '<span class="pill green" style="white-space:nowrap;">已是最新</span>'
+              : `<button class="pill-btn primary" style="white-space:nowrap;" onclick="downloadRemoteCourse('${rc.downloadUrl}', '${rc.name}', '${rc.id}')">${rc.status === 'new' ? '⬇️ 一键安装新学科' : '⬆️ 一键更新'}</button>`;
           html += `
             <div class="update-item">
               <div>
@@ -899,27 +1070,121 @@
         }
       }
 
-      async function autoCheckUpdatesOnStartup() {
-        if (!invoke) return;
+      function isInLauncherView() {
+        const cv = document.getElementById('course-view');
+        return !cv || cv.style.display === 'none' || cv.style.display === '';
+      }
+
+      async function autoInstallCoursesSequence(coursesToInstall, isFirstBootstrap) {
+        if (isSyncingCourses || !coursesToInstall.length) return;
+        // Put english (small ~1.5MB) before physics (~80MB) so first card appears almost instantly!
+        const ordered = [...coursesToInstall].sort((a, b) => {
+          const rank = (id) => (id === 'english' ? 0 : id === 'physics' ? 2 : 1);
+          return rank(a.id) - rank(b.id);
+        });
+        isSyncingCourses = true;
+        const installedNames = [];
+        try {
+          for (let i = 0; i < ordered.length; i++) {
+            if (!isFirstBootstrap && !isInLauncherView()) {
+              break;
+            }
+            const rc = ordered[i];
+            const actionText = isFirstBootstrap ? '首次准备课程包' : rc.status === 'new' ? '自动安装新学科' : '自动更新课程';
+            currentSyncLabel = `📦 ${actionText} (${i + 1}/${ordered.length})：${rc.subject} · ${rc.name} v${rc.remoteVersion}`;
+            setSyncCardUI({
+              visible: true,
+              title: currentSyncLabel,
+              percent: 0,
+              detail: '正在连接下载服务器...',
+            });
+            await invoke('install_remote_course', {
+              downloadUrl: rc.downloadUrl,
+              courseId: rc.id,
+              courseName: rc.name,
+            });
+            installedNames.push(`${rc.subject} v${rc.remoteVersion}`);
+            await refreshCourses();
+          }
+          currentSyncLabel = '';
+          setSyncCardUI({
+            visible: true,
+            title: isFirstBootstrap ? '🎉 初始课程包已全部自动安装就绪！' : '🎉 课程包已自动更新到最新版本！',
+            percent: 100,
+            detail: `已完成：${installedNames.join('、')}，现在点击下方卡片即可离线学习~`,
+          });
+          showToast(`✅ ${installedNames.join('、')} 已就绪`, 4500);
+          // Re-check status to clear banner & badge cleanly
+          const cfg = await invoke('get_hub_config');
+          const url = resolveManifestUrl(cfg && cfg.giteeManifestUrl);
+          const refreshed = await invoke('check_gitee_updates', { manifestUrl: url });
+          applyUpdateNotifications(refreshed);
+          setTimeout(() => {
+            if (!isSyncingCourses) setSyncCardUI({ visible: false });
+          }, 5000);
+        } catch (e) {
+          currentSyncLabel = '';
+          setSyncCardUI({
+            visible: true,
+            isError: true,
+            title: '⚠️ 自动下载课程包遇到网络问题',
+            percent: 0,
+            detail: `${e}（请检查网络后点击右侧重试，或手动导入本地 .zip 包）`,
+            showRetry: true,
+          });
+        } finally {
+          isSyncingCourses = false;
+        }
+      }
+
+      async function autoCheckUpdatesOnStartup(forceRetry = false) {
+        if (!invoke || isSyncingCourses) return;
+        const isFirstBootstrap = cachedCourses.length === 0;
         try {
           const cfg = await invoke('get_hub_config');
           const url = resolveManifestUrl(cfg && cfg.giteeManifestUrl);
-          if (cfg && cfg.giteeManifestUrl === LEGACY_PRIVATE_MANIFEST_URL) {
-            await invoke('save_hub_config', { config: { giteeManifestUrl: url } });
+          const autoEnabled = cfg?.autoUpdateCourses !== false;
+          if (isFirstBootstrap || forceRetry) {
+            setSyncCardUI({
+              visible: true,
+              title: '📦 正在检查并自动准备课程资源包...',
+              percent: 0,
+              detail: '首次启动将自动下载物理、英语等跨平台课程包，全程无需手动操作~',
+            });
           }
           const res = await invoke('check_gitee_updates', { manifestUrl: url });
           applyUpdateNotifications(res);
-        } catch (_) {
-          // 离线或尚未发布 Release 时静默忽略，不影响正常学习
+          const pendingCourses = (res.remoteCourses || []).filter((c) => c.status === 'new' || c.status === 'update');
+          if (pendingCourses.length > 0 && (isFirstBootstrap || autoEnabled || forceRetry)) {
+            if (isFirstBootstrap || isInLauncherView()) {
+              await autoInstallCoursesSequence(pendingCourses, isFirstBootstrap);
+            }
+          } else if (isFirstBootstrap || forceRetry) {
+            setSyncCardUI({ visible: false });
+          }
+        } catch (e) {
+          if (isFirstBootstrap || forceRetry) {
+            setSyncCardUI({
+              visible: true,
+              isError: true,
+              title: '⚠️ 暂未连接到课程更新服务器',
+              percent: 0,
+              detail: `无法获取课程清单：${e}（请联网后点击重试，或点右上角导入本地 .zip 包）`,
+              showRetry: true,
+            });
+          }
+          // 已有本地课程且离线时静默忽略，不影响正常学习
         }
       }
 
       async function openUpdaterModal() {
         document.getElementById('updater-modal').classList.add('open');
         const input = document.getElementById('manifest-url-input');
+        const toggle = document.getElementById('auto-update-toggle');
         try {
           const cfg = await invoke('get_hub_config');
           input.value = resolveManifestUrl(cfg && cfg.giteeManifestUrl);
+          toggle.checked = cfg?.autoUpdateCourses !== false;
         } catch (_) {
           if (!input.value) input.value = DEFAULT_MANIFEST_URL;
         }
@@ -934,6 +1199,7 @@
 
       async function runCheckUpdates() {
         const url = document.getElementById('manifest-url-input').value.trim();
+        const autoUpdateCourses = document.getElementById('auto-update-toggle').checked;
         const box = document.getElementById('update-results');
         if (!url) {
           box.innerHTML = '<p style="color:#e11d48;">请先输入 Gitee manifest.json 链接！</p>';
@@ -941,7 +1207,7 @@
         }
         box.innerHTML = '<p>正在连接 Gitee 检查更新...</p>';
         try {
-          await invoke('save_hub_config', { config: { giteeManifestUrl: url } });
+          await invoke('save_hub_config', { config: { giteeManifestUrl: url, autoUpdateCourses } });
           const res = await invoke('check_gitee_updates', { manifestUrl: url });
           applyUpdateNotifications(res);
           renderUpdateResults(res);
@@ -950,19 +1216,36 @@
         }
       }
 
-      async function downloadRemoteCourse(url, name) {
-        showToast(`正在从 Gitee 下载并安装「${name}」...`, 12000);
+      async function downloadRemoteCourse(url, name, id = '') {
+        if (isSyncingCourses) {
+          showToast('已有课程正在下载中，请稍候...', 2500);
+          return;
+        }
+        isSyncingCourses = true;
+        currentSyncLabel = `📦 正在下载并安装「${name}」`;
+        setSyncCardUI({ visible: true, title: currentSyncLabel, percent: 0, detail: '正在连接下载服务器...' });
         try {
-          const msg = await invoke('install_remote_course', { downloadUrl: url });
+          const msg = await invoke('install_remote_course', {
+            downloadUrl: url,
+            courseId: id || null,
+            courseName: name,
+          });
           showToast(`✅ 安装/更新成功：${msg}`, 4000);
           await refreshCourses();
+          isSyncingCourses = false;
+          currentSyncLabel = '';
+          setSyncCardUI({ visible: false });
           await runCheckUpdates();
         } catch (e) {
+          isSyncingCourses = false;
+          currentSyncLabel = '';
+          setSyncCardUI({ visible: false });
           showToast('❌ 安装失败：' + e, 5000);
         }
       }
 
       window.addEventListener('DOMContentLoaded', async () => {
+        setupProgressListener();
         await refreshCourses();
         autoCheckUpdatesOnStartup();
       });

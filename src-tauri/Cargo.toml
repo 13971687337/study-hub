@@ -1,6 +1,6 @@
 [package]
 name = "study-hub"
-version = "1.0.0"
+version = "1.0.1"
 description = "小小学习乐园 · 多学科动态课程桌面学习平台"
 authors = ["Wuhan Study Hub"]
 edition = "2021"

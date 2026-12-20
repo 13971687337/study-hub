@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tiny_http::{Header, Response, Server, StatusCode};
 
 #[cfg(target_os = "windows")]
@@ -118,18 +118,39 @@ pub struct RemoteCourseStatus {
     pub changelog: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseDownloadProgress {
+    pub course_id: String,
+    pub course_name: String,
+    pub phase: String, // "downloading" | "extracting" | "done" | "error"
+    pub downloaded: u64,
+    pub total: u64,
+    pub percent: u8,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+const DEFAULT_MANIFEST_URL: &str =
+    "https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest/manifest.json";
+const LEGACY_MANIFEST_URL: &str =
+    "https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HubConfig {
     pub gitee_manifest_url: String,
+    #[serde(default = "default_true")]
+    pub auto_update_courses: bool,
 }
 
 impl Default for HubConfig {
     fn default() -> Self {
         Self {
-            gitee_manifest_url:
-                "https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest/manifest.json"
-                    .to_string(),
+            gitee_manifest_url: DEFAULT_MANIFEST_URL.to_string(),
+            auto_update_courses: true,
         }
     }
 }
@@ -428,28 +449,29 @@ fn extract_course_zip_bytes(bytes: &[u8], dest_root: &Path) -> Result<String, St
     let mut archive = zip::ZipArchive::new(reader).map_err(|e| format!("无法读取 ZIP 压缩包: {}", e))?;
 
     // Locate course.json inside zip (either at root or inside 1 top-level folder)
-    let mut manifest_entry_name: Option<String> = None;
+    // Use entry index so Windows backslash zip entries work cleanly on macOS/Linux.
+    let mut manifest_entry_index: Option<usize> = None;
     let mut prefix_to_strip = String::new();
     for i in 0..archive.len() {
         let f = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = f.name().replace('\\', "/");
         if name == "course.json" {
-            manifest_entry_name = Some(name);
+            manifest_entry_index = Some(i);
             prefix_to_strip.clear();
             break;
         }
         if name.ends_with("/course.json") && name.matches('/').count() == 1 {
             prefix_to_strip = name.trim_end_matches("course.json").to_string();
-            manifest_entry_name = Some(name);
+            manifest_entry_index = Some(i);
             break;
         }
     }
 
-    let manifest_name = manifest_entry_name
+    let manifest_idx = manifest_entry_index
         .ok_or_else(|| "压缩包内未找到 course.json 课程描述文件！请按课程包规范打包。".to_string())?;
 
     let manifest: CourseManifest = {
-        let mut mf = archive.by_name(&manifest_name).map_err(|e| e.to_string())?;
+        let mut mf = archive.by_index(manifest_idx).map_err(|e| e.to_string())?;
         let mut s = String::new();
         mf.read_to_string(&mut s).map_err(|e| e.to_string())?;
         serde_json::from_str(&s).map_err(|e| format!("course.json 格式无效: {}", e))?
@@ -486,7 +508,7 @@ fn extract_course_zip_bytes(bytes: &[u8], dest_root: &Path) -> Result<String, St
             continue;
         }
         let out_path = staging_dir.join(rel);
-        if file.is_dir() {
+        if file.is_dir() || raw_name.ends_with('/') {
             fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
         } else {
             if let Some(parent) = out_path.parent() {
@@ -653,10 +675,19 @@ fn import_course_zip(
 #[tauri::command]
 fn get_hub_config(app: AppHandle) -> HubConfig {
     let p = config_file_path(&app);
-    fs::read_to_string(p)
+    let mut cfg: HubConfig = fs::read_to_string(&p)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if cfg.gitee_manifest_url.trim().is_empty()
+        || cfg.gitee_manifest_url.trim() == LEGACY_MANIFEST_URL
+    {
+        cfg.gitee_manifest_url = DEFAULT_MANIFEST_URL.to_string();
+        if let Ok(data) = serde_json::to_string_pretty(&cfg) {
+            let _ = fs::write(&p, data);
+        }
+    }
+    cfg
 }
 
 #[tauri::command]
@@ -845,26 +876,81 @@ async fn install_remote_course(
     app: AppHandle,
     state: State<'_, HubState>,
     download_url: String,
+    course_id: Option<String>,
+    course_name: Option<String>,
 ) -> Result<String, String> {
     if !download_url.starts_with("https://") && !download_url.starts_with("http://") {
         return Err("无效的下载地址".to_string());
     }
 
-    let bytes = tauri::async_runtime::spawn_blocking(move || {
+    let cid = course_id.unwrap_or_default();
+    let cname = course_name.unwrap_or_else(|| "课程资源包".to_string());
+    let app_dl = app.clone();
+    let cid_dl = cid.clone();
+    let cname_dl = cname.clone();
+
+    let emit_progress = |app_h: &AppHandle, id: &str, name: &str, phase: &str, dl: u64, total: u64| {
+        let pct = if total > 0 {
+            ((dl.saturating_mul(100)) / total).min(100) as u8
+        } else {
+            0
+        };
+        let _ = app_h.emit(
+            "course-download-progress",
+            CourseDownloadProgress {
+                course_id: id.to_string(),
+                course_name: name.to_string(),
+                phase: phase.to_string(),
+                downloaded: dl,
+                total,
+                percent: pct,
+            },
+        );
+    };
+
+    let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let client = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(300))
             .user_agent("StudyHub-Updater/1.0")
             .build()
             .map_err(|e| e.to_string())?;
 
-        client
+        let mut resp = client
             .get(&download_url)
             .send()
             .map_err(|e| format!("下载课程包失败: {}", e))?
             .error_for_status()
-            .map_err(|e| format!("下载返回错误: {}", e))?
-            .bytes()
-            .map_err(|e| format!("读取下载内容失败: {}", e))
+            .map_err(|e| format!("下载返回错误: {}", e))?;
+
+        let total = resp.content_length().unwrap_or(0);
+        let mut buf: Vec<u8> = if total > 0 && total < 500 * 1024 * 1024 {
+            Vec::with_capacity(total as usize)
+        } else {
+            Vec::new()
+        };
+
+        let mut chunk = vec![0u8; 64 * 1024];
+        let mut downloaded: u64 = 0;
+        let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+        loop {
+            let n = resp
+                .read(&mut chunk)
+                .map_err(|e| format!("读取下载内容失败: {}", e))?;
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            downloaded += n as u64;
+            if last_emit.elapsed() >= Duration::from_millis(120) {
+                emit_progress(&app_dl, &cid_dl, &cname_dl, "downloading", downloaded, total);
+                last_emit = Instant::now();
+            }
+        }
+
+        let final_total = total.max(downloaded);
+        emit_progress(&app_dl, &cid_dl, &cname_dl, "extracting", downloaded, final_total);
+        Ok(buf)
     })
     .await
     .map_err(|e| format!("下载任务异常: {}", e))??;
@@ -881,6 +967,17 @@ async fn install_remote_course(
         .await
         .map_err(|e| format!("解压任务异常: {}", e))??;
     let _ = discover_courses(&app, &state);
+    let _ = app.emit(
+        "course-download-progress",
+        CourseDownloadProgress {
+            course_id: cid,
+            course_name: cname,
+            phase: "done".to_string(),
+            downloaded: 100,
+            total: 100,
+            percent: 100,
+        },
+    );
     Ok(msg)
 }
 
