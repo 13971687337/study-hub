@@ -140,7 +140,7 @@ jobs:
           done
           echo "Syncing to Gitee: ${FILES[*]}"
           node scripts/upload-gitee-release.mjs \
-            --repo ZaneGitHome/study-hub \
+            --repo ZaneGitHome/study-hub-releases \
             --tag latest \
             --title "StudyHub v${VER} (Windows / macOS / Linux)" \
             --body "自动构建并同步 Windows / macOS / Linux 三平台安装包" \

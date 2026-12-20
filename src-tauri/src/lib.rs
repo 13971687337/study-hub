@@ -128,7 +128,7 @@ impl Default for HubConfig {
     fn default() -> Self {
         Self {
             gitee_manifest_url:
-                "https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json"
+                "https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest/manifest.json"
                     .to_string(),
         }
     }
@@ -841,7 +841,7 @@ async fn check_gitee_updates(
 }
 
 #[tauri::command]
-fn install_remote_course(
+async fn install_remote_course(
     app: AppHandle,
     state: State<'_, HubState>,
     download_url: String,
@@ -849,20 +849,25 @@ fn install_remote_course(
     if !download_url.starts_with("https://") && !download_url.starts_with("http://") {
         return Err("无效的下载地址".to_string());
     }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .user_agent("StudyHub-Updater/1.0")
-        .build()
-        .map_err(|e| e.to_string())?;
 
-    let bytes = client
-        .get(&download_url)
-        .send()
-        .map_err(|e| format!("下载课程包失败: {}", e))?
-        .error_for_status()
-        .map_err(|e| format!("下载返回错误: {}", e))?
-        .bytes()
-        .map_err(|e| format!("读取下载内容失败: {}", e))?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(300))
+            .user_agent("StudyHub-Updater/1.0")
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        client
+            .get(&download_url)
+            .send()
+            .map_err(|e| format!("下载课程包失败: {}", e))?
+            .error_for_status()
+            .map_err(|e| format!("下载返回错误: {}", e))?
+            .bytes()
+            .map_err(|e| format!("读取下载内容失败: {}", e))
+    })
+    .await
+    .map_err(|e| format!("下载任务异常: {}", e))??;
 
     // Stop any running backend before updating
     if let Ok(mut guard) = state.backends.lock() {
@@ -872,7 +877,9 @@ fn install_remote_course(
     }
 
     let dest = external_courses_dir(&app);
-    let msg = extract_course_zip_bytes(&bytes, &dest)?;
+    let msg = tauri::async_runtime::spawn_blocking(move || extract_course_zip_bytes(&bytes, &dest))
+        .await
+        .map_err(|e| format!("解压任务异常: {}", e))??;
     let _ = discover_courses(&app, &state);
     Ok(msg)
 }

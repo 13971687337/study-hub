@@ -67,7 +67,22 @@ console.log('=== [2/2] Syncing English (星航英语) ===')
 if (fs.existsSync(ENGLISH_DIR)) {
   const englishTarget = path.join(BUNDLED_DIR, 'english')
   cleanAndMkdir(englishTarget)
-  const exclude = new Set(['dist', 'data', 'scripts', 'package-release.bat', 'start-mac.command', 'start-windows.bat', '.git', 'node_modules'])
+  const exclude = new Set([
+    'dist',
+    'data',
+    'scripts',
+    'release-course',
+    'package-release.bat',
+    'publish-update.bat',
+    'start-mac.command',
+    'start-windows.bat',
+    'course-meta.json',
+    '.git',
+    '.gitignore',
+    '.gitattributes',
+    '.gitee-token.local',
+    'node_modules',
+  ])
   copyRecursive(ENGLISH_DIR, englishTarget, exclude)
   fs.writeFileSync(
     path.join(englishTarget, 'course.json'),

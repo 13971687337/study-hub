@@ -30,7 +30,8 @@ async function main() {
   try {
     console.log('============================================================')
     console.log('  StudyHub (小小学习乐园) 一键构建并发布 Gitee 自动更新包')
-    console.log('  目标仓库: https://gitee.com/ZaneGitHome/study-hub')
+    console.log('  源码仓库: https://gitee.com/ZaneGitHome/study-hub (保持私有)')
+    console.log('  分发仓库: https://gitee.com/ZaneGitHome/study-hub-releases (公开仅存安装包)')
     console.log('============================================================\n')
 
     const pkgPath = path.join(HUB_ROOT, 'package.json')
@@ -68,9 +69,9 @@ async function main() {
         fs.copyFileSync(builtExe, destExe)
       }
 
-      console.log('\n[3/4] 自动上传 Windows 安装包与 manifest.json 到 Gitee Release (latest)...')
+      console.log('\n[3/4] 自动上传 Windows 安装包与 manifest.json 到公开分发仓 study-hub-releases (latest)...')
       run(
-        `node scripts/upload-gitee-release.mjs --repo ZaneGitHome/study-hub --tag latest --title "StudyHub v${curVer} (Win/Mac/Linux)" --body "${releaseNotes.replace(/"/g, '\\"')}" --files "release-packs/manifest.json" "${destExe}"`,
+        `node scripts/upload-gitee-release.mjs --repo ZaneGitHome/study-hub-releases --tag latest --title "StudyHub v${curVer} (Win/Mac/Linux)" --body "${releaseNotes.replace(/"/g, '\\"')}" --files "release-packs/manifest.json" "${destExe}"`,
       )
     }
 

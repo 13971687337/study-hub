@@ -11,7 +11,8 @@ const RELEASE_PACKS = path.join(HUB_ROOT, 'release-packs')
 fs.mkdirSync(RELEASE_PACKS, { recursive: true })
 
 const pkg = JSON.parse(fs.readFileSync(path.join(HUB_ROOT, 'package.json'), 'utf8'))
-const GITEE_BASE = process.env.GITEE_RELEASE_BASE || 'https://gitee.com/ZaneGitHome/study-hub/releases/download/latest'
+const RELEASE_REPO = 'ZaneGitHome/study-hub-releases'
+const GITEE_BASE = process.env.GITEE_RELEASE_BASE || `https://gitee.com/${RELEASE_REPO}/releases/download/latest`
 
 const manifest = {
   app: {
@@ -23,8 +24,8 @@ const manifest = {
     linuxUrl: `${GITEE_BASE}/StudyHub_${pkg.version}_amd64.AppImage`,
   },
   courseManifestUrls: [
-    'https://gitee.com/ZaneGitHome/physics/releases/download/latest/course-manifest.json',
-    'https://gitee.com/ZaneGitHome/english/releases/download/latest/course-manifest.json',
+    `${GITEE_BASE}/physics-manifest.json`,
+    `${GITEE_BASE}/english-manifest.json`,
   ],
   courses: [],
 }

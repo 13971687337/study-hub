@@ -163,7 +163,7 @@
 
 1. **设置仓库直链前缀**（运行 `pack-courses` 前可指定环境变量，也可直接编辑 `release-packs/manifest.json`）：
    ```powershell
-   $env:GITEE_RELEASE_BASE = "https://gitee.com/ZaneGitHome/study-hub/releases/download/latest"
+   $env:GITEE_RELEASE_BASE = "https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest"
    npm run pack-courses
    ```
 2. **上传附件到 Gitee Releases (`latest`)**：
@@ -171,7 +171,7 @@
    - 更新了哪门学科就传哪门的新包：如 `physics-v1.0.1.zip`、`english-v4.0.1.zip`、`chemistry-v1.0.0.zip`
    - 更新了程序本体才需上传：`StudyHub_1.1.0_x64-setup.exe`、`StudyHub_1.1.0_aarch64.dmg`、`StudyHub_1.1.0_amd64.AppImage`
 3. **客户端首次配置（只需配一次，永久记住）**：
-   - 打开 StudyHub → 点 **`🔄 Gitee 自动更新`** → 粘贴 `https://gitee.com/ZaneGitHome/study-hub/releases/download/latest/manifest.json` → 点 **`立即检查`**；
+   - 打开 StudyHub → 点 **`🔄 Gitee 自动更新`** → 粘贴 `https://gitee.com/ZaneGitHome/study-hub-releases/releases/download/latest/manifest.json` → 点 **`立即检查`**；
 4. **验证生效**：
    - 有新程序版本 → 顶部橙色提示卡片 + `前往下载`；
    - 有新学科（如化学） → 显示 `⬇️ 一键安装新学科`；

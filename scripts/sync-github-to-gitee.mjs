@@ -9,7 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const HUB_ROOT = path.resolve(__dirname, '..')
 const CURL_BIN = process.platform === 'win32' ? 'curl.exe' : 'curl'
 const GITHUB_REPO = '13971687337/study-hub'
-const GITEE_REPO = 'ZaneGitHome/study-hub'
+const GITEE_REPO = 'ZaneGitHome/study-hub-releases'
 
 function curlDownload(url, destPath) {
   for (let attempt = 1; attempt <= 3; attempt++) {
