@@ -165,6 +165,8 @@ async function uploadAttachment(owner, repo, releaseId, filePath, token, existin
       '180',
       '-X',
       'POST',
+      '-H',
+      'Expect:',
       '-F',
       `access_token=${token}`,
       '-F',
